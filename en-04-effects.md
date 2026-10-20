@@ -65,7 +65,7 @@ The **variant** field decides what comes out: `variant` is required and takes `i
 { "type": "itemdespawntowhat:spawn_entity", "variant": "item", "item": "minecraft:rotten_flesh", "count": 1 }
 ```
 
-What you see in game: one piece of rotten flesh lands near the trigger position, within 0.15 blocks horizontally, and players can pick it up right away. Larger amounts arrive over several ticks instead of all at once; which item comes out and how many pieces is decided the moment the conversion succeeds, not later. The new drop carries protection and a conversion cooldown so that the rules do not consume it again at once; see [Outcome Candidates and Settlement](en-05-outcomes-and-settlement).
+What you see in game: one piece of rotten flesh lands near the trigger position and players can pick it up right away. If the source item was still moving horizontally when it was destroyed, the product's horizontal velocity points the opposite way, so it flies back toward the direction the item was thrown from and is easier to pick up; a source item at rest has no direction to mirror, so the product keeps the original small scatter (within 0.15 blocks horizontally). Larger amounts arrive over several ticks instead of all at once; which item comes out and how many pieces is decided the moment the conversion succeeds, not later. The new drop carries protection and a conversion cooldown so that the rules do not consume it again at once; see [Outcome Candidates and Settlement](en-05-outcomes-and-settlement).
 
 ### Variant entity: Entities
 
@@ -142,14 +142,18 @@ What you see in game: after a 10 tick delay the volley starts and drops 32 downw
 | `use_source_block` | Places the block that matches the source item | `true` / `false` | `false` | A dirt source places dirt; when the source item has no matching block, this run fails |
 | `shape` | Shape of the candidate positions | `square` / `circle` / `cross` | `square` | A square, a circle, or a cross that keeps only the cells along the x axis or the z axis; not case sensitive |
 | `count` | How many blocks to place at most | 1 to 64 | `1` | The mod tries from the inside out |
-| `radius` | Search radius (blocks) | 1 to 32 | `6` | The horizontal range at the same height as the trigger position |
-| `limit` | Cap on the total of this block | 1 to 4096 | Omit for no limit | The mod counts the blocks of the same type already inside the radius, including height, and fills up to the cap |
+| `radius` | Search radius (blocks) | 1 to the server setting `max_place_block_radius` (default 8) | `6` | The horizontal range at the same height as the trigger position; rules above the server cap are rejected, and the editor takes the same setting as the radius slider window |
+| `limit` | Cap on how many of this block may sit in the box | 1 or more | Omit for no limit | The mod counts the blocks of the same type already inside the radius box and fills up to the cap; in the editor the slider window and starting value both equal the current radius box capacity (2 × radius + 1)³, and a value above that capacity means no limit |
 
 Notes:
 
 - When you write neither field, the rule is rejected with a message about `block` and `use_source_block`. When you write both, `block` wins.
 - Blocks go only at **the same height as the trigger position**; nothing stacks above or below.
 - Only replaceable positions, such as grass and water, are used, and the block needs support. A position that does not fit is skipped, and the mod never steps outside `radius` to reach `count`.
+- Blocks that need a direction or support, such as buttons, torches, and ladders, get the orientation vanilla would give them: the mod tries standing on the floor, then hanging from the ceiling, then attaching to each of the four walls, and places the first orientation that can stand; when none can, that position is skipped.
+- `limit` counts a box centered on the trigger position with side length `2 × radius + 1`: `radius` decides how far the mod may place, `limit` only caps how many, and never widens the area. When one candidate produces several groups of blocks in the same conversion, those groups share one count and one remaining allowance, so the box never ends up holding more than `limit` of the block.
+- The `limit` slider maximum follows `radius`: it is at most the number of positions in the current radius box, (2 × radius + 1)³ (2197 when `radius` is 6). Typing a larger value is not rejected, because the box cannot hold more of that block anyway, so the value means no limit; a valid value outside the slider window can still be typed and saved.
+- A new place action writes `limit` as the capacity of the current radius box, so the slider sits at its maximum; when `radius` changes afterwards, `limit` follows to the new capacity. Once you edit `limit` yourself that follow stops and changing the radius no longer overwrites it; switching to another action or rule starts the follow again.
 - Whether the trigger position itself takes part depends on the fill origin switch of the candidate; see [Outcome Candidates and Settlement](en-05-outcomes-and-settlement).
 
 ```json
@@ -177,7 +181,7 @@ What you see in game: cobblestone fills in from the inside out across a circle o
 { "type": "itemdespawntowhat:loot_table", "loot_table": "minecraft:chests/simple_dungeon", "luck": 0, "chance": 0.5 }
 ```
 
-What you see in game: with a 50 percent chance the mod rolls the simple dungeon chest loot table once and the results scatter near the trigger position. The roll uses the trigger position as its origin and hands the source entity to the table as the acting entity, the same way a chest does. It provides no killer, so entries that need a player kill never apply. The table is rolled exactly once, at the moment the conversion succeeds: a delayed or multi-tick delivery never re-rolls, and an empty roll simply drops nothing.
+What you see in game: with a 50 percent chance the mod rolls the simple dungeon chest loot table once and the results scatter near the trigger position, and each product's horizontal velocity is opposite to the source item's motion when it was destroyed, so it flies back toward the direction the item came from. The roll uses the trigger position as its origin and hands the source entity to the table as the acting entity, the same way a chest does. It provides no killer, so entries that need a player kill never apply. The table is rolled exactly once, at the moment the conversion succeeds: a delayed or multi-tick delivery never re-rolls, and an empty roll simply drops nothing.
 
 ## Lightning (lightning)
 
