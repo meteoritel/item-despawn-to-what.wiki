@@ -82,7 +82,7 @@ Time values are in game ticks, and 20 ticks equal 1 second on a normal server.
 | `check_spread_window_ticks` | When many drops come due at once, the mod spreads those checks over a window of this many game ticks | 1 to 1200 ticks | `20` (1 second) | Raise it when a simultaneous batch causes lag, which is smoother but delays individual conversions. Lower it to keep conversions on time when a single tick can take the load |
 | `dispatch_batch_size` | How many queued conversions the mod advances per tick at most, and it also caps the returned items delivered in one batch | 1 to 100000 | `64` | Raise it when large batches back up |
 | `prepare_groups_per_step` | How many groups one step prepares fixed effect inputs for during the preparation stage of a settlement, spreading the preparation of a whole stack over several game ticks | 1 to 4096 groups | `8` | Lower it when many settlements start at once and preparation hitches a single tick. Raise it to start producing sooner for very large stacks, at the cost of more work per tick |
-| `new_product_protection_seconds` | How many seconds a freshly converted item resists destruction by fire, lava, and cacti | 0 to 3600 seconds | `2` | Raise it when products burn as soon as they appear, for example next to lava. Set `0` to let products be destroyed right away |
+| `new_product_protection_seconds` | How many seconds a freshly converted product (dropped item, mob, or other entity) resists destruction by fire, lava, and cacti | 0 to 3600 seconds | `2` | Raise it when products burn as soon as they appear, for example next to lava. Set `0` to let products be destroyed right away |
 | `conversion_cooldown_seconds` | How many seconds a freshly converted item cannot start another conversion | 0 to 3600 seconds | `5` | Raise it when products convert again immediately under another rule. Set `0` to let a product convert again at once |
 | `position_search_checks_per_tick` | How many candidate positions the mod tries per tick when it looks for a spot for a product or a returned item | 1 to 4096 | `16` | Raise it when items stay undelivered because the terrain leaves few spots. Lower it to save performance |
 | `rescan_entities_per_step` | How many loaded drops one step rebuilds when tracking is rebuilt after startup, a dimension load, or a rule reload. The rest continues over later ticks | 1 to 4096 | `16` | Lower it when a server with tens of thousands of drops still hitches on a single tick after startup or a reload. Raise it to finish sooner, at the cost of more work per tick |
@@ -97,7 +97,7 @@ Time values are in game ticks, and 20 ticks equal 1 second on a normal server.
 
 ## Nearby Product Limits
 
-At the start of a settlement, the mod allocates an output budget from the initial nearby count and the declared theoretical output per group, without discounting probability. With a limit of 100, 90 existing items and one declared item per group, only 10 groups may convert; the remaining source items are returned. Nearby limits are not checked again during generation. Products added elsewhere do not reduce those 10 groups, and the final nearby count may exceed the limit. Actual budget use depends on the conversion type; producing less does not permit extra groups. Items and generic entities use their respective budgets; experience orb counts do not affect admission.
+At the start of a settlement, the mod allocates an output budget from the initial nearby count and the declared theoretical output per group, without discounting probability. With a limit of 100, 90 existing items and one declared item per group, only 10 groups may convert; the remaining source items are returned. Nearby limits are not checked again during generation. Products added elsewhere do not reduce those 10 groups, and the final nearby count may exceed the limit. Actual budget use depends on the conversion type; producing less does not permit extra groups. Items and entities (mobs and other entities) use their respective budgets; experience orb counts do not affect admission.
 
 These limits apply to every rule. They are not set per rule.
 
@@ -112,13 +112,13 @@ These limits apply to every rule. They are not set per rule.
 
 Notes:
 
-- `0` turns the matching check off, which means no limit. Of the three `*_limit` fields, only the item and generic entity ones still work; the experience one is kept but does nothing. Only `item_radius` and `entity_radius` are real counting radii, and neither accepts `0`. `experience_radius` still accepts 1 to 32, but its value has no effect.
+- `0` turns the matching check off, which means no limit. Of the three `*_limit` fields, only the item and entity ones still work; the experience one is kept but does nothing. Only `item_radius` and `entity_radius` are real counting radii, and neither accepts `0`. `experience_radius` still accepts 1 to 32, but its value has no effect.
 - A limit only decides whether a new conversion group can start. It is not a hard ceiling on what exists nearby, and it does not keep the count at or below the limit.
 - A group stopped by a limit consumes no source items. The source items that cannot start a group go through the return path, as described in [Outcome Candidates and Settlement](en-05-outcomes-and-settlement). A returned item never converts again, so the surplus does not queue up for a later slot.
-- Lowering a limit makes conversions easier to postpone, and heavy product buildup can stop output for a long time. When the item and generic entity limits are both in use, the tightest one decides.
+- Lowering a limit makes conversions easier to postpone, and heavy product buildup can stop output for a long time. When the item and entity limits are both in use, the tightest one decides.
 - The two experience fields exist only so that existing config files keep loading. Within their allowed ranges, no value you write there changes conversion behavior.
 
-Example: lift the nearby count limits for items and generic entities while the other settings keep their defaults. The two experience fields already do nothing, so leave them out:
+Example: lift the nearby count limits for items and entities while the other settings keep their defaults. The two experience fields already do nothing, so leave them out:
 
 ```json
 {
@@ -131,12 +131,14 @@ Example: lift the nearby count limits for items and generic entities while the o
 
 ## Product Protection and Conversion Cooldown
 
-These two settings affect only newly produced items. Returned items follow other rules, as the note at the end of this section explains.
+`new_product_protection_seconds` covers every product: dropped items, mobs, and other entities. `conversion_cooldown_seconds` affects dropped items only, because entity products take part in no conversion. Returned items follow other rules, as the note at the end of this section explains.
 
 | Field | What It Does | Default | What `0` Means |
 |---|---|---|---|
-| `new_product_protection_seconds` | A freshly produced item resists destruction by fire, lava, and cacti for this long. Other damage sources are unaffected | `2` seconds | No protection. A product can burn, sink into lava, or break on a cactus as soon as it appears |
+| `new_product_protection_seconds` | A freshly produced product resists destruction by fire, lava, and cacti for this long. Other damage sources are unaffected | `2` seconds | No protection. A product can burn, sink into lava, or break on a cactus as soon as it appears |
 | `conversion_cooldown_seconds` | A freshly produced item cannot start another conversion for this long, which prevents a product from converting on immediately under another rule | `5` seconds | No cooldown. A product that matches a rule converts again right away |
+
+Protection for mobs and other entities is not written to entity data: it is kept in memory under the entity identity and ends when the entity unloads or the server restarts. Those products take part in no conversion, so they have no cooldown.
 
 The two settings are independent, so you can set them separately:
 
