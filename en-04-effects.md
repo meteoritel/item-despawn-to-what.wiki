@@ -7,7 +7,7 @@ After a rule fires, the mod runs every effect object in the `effects` array in o
 | Effect | `type` | One-shot | What it does |
 |---|---|---|---|
 | Entities | `idtw:spawn_entity` | No | Hands out items, spawns entities, or awards experience |
-| Arrow rain | `idtw:arrow_rain` | Yes | Drops a volley of arrows from above the trigger position, with optional potion effects |
+| Arrow rain | `idtw:arrow_rain` | No | Drops a volley of arrows from above the trigger position, with optional potion effects |
 | Place block | `idtw:place_block` | No | Places blocks near the trigger position |
 | Loot table | `idtw:loot_table` | No | Rolls a loot table and drops the results |
 | Lightning | `idtw:lightning` | Yes | Strikes 1 to 16 bolts |
@@ -41,7 +41,7 @@ Three things worth knowing:
 - **Timing of the check**: effects that need their input fixed when the conversion succeeds, such as `place_block` (which decides at that moment what to place, where the candidates are and the cap), roll `chance` right then; a later delay or an already consumed source item no longer changes the result. Effects without fixed input still roll `chance` at the moment they are due to run, after their delay.
 - **Every group runs the effects once**: each group that starts runs the effects once, so `count` is the amount for that single run and a loot table rolls once per group. For how a whole stack splits into groups, see [Outcome Candidates and Settlement](en-05-outcomes-and-settlement).
 - **A cap of 32**: one rule can hold at most 32 effects in total, counting the `effects` of every candidate. A rule above the cap is rejected.
-- **One-shot effects**: `arrow_rain`, `lightning`, `explosion`, and `weather` are one-shot. They play once for a given source, they do not repeat with the group count, and they take no part in the capacity check of a candidate. Each source gets at most one attempt at them: a failed roll and a run-time error both count as that one attempt.
+- **One-shot effects**: `lightning`, `explosion`, and `weather` are one-shot. They play once for a given source, they do not repeat with the group count, and they take no part in the capacity check of a candidate. Each source gets at most one attempt at them: a failed roll and a run-time error both count as that one attempt. Arrow rain is not one-shot: it plays once per group and merges its groups into a single delayed task.
 
 ## Entities (spawn_entity)
 
@@ -117,7 +117,7 @@ The number of nearby experience orbs never blocks a group over experience storag
 
 | Field | What it does | Values | Default | Notes |
 |---|---|---|---|---|
-| `count` | How many arrows | 1 to 256 | `16` | One arrow every 2 ticks |
+| `count` | How many arrows | 1 to 256 | `16` | One arrow every 1 to 3 ticks |
 | `pickup` | Whether players may pick the arrows up | `disallowed` / `allowed` / `creative_only` | `disallowed` | The three values mean never, always, and only in creative mode |
 | `potion_effects` | Potion effects carried by the arrows | Array, optional | Omit for none | The fields of each entry are in the table below |
 
@@ -125,7 +125,7 @@ Each entry in `potion_effects`:
 
 | Field | What it does | Values | Default | Notes |
 |---|---|---|---|---|
-| `effect` | The potion effect | Potion effect id or tag | None, required | A tag takes one random member, and the whole volley shares that result |
+| `effect` | The potion effect | Potion effect id or tag | None, required | A tag takes one random member, shared by every arrow of that volley; each group rolls its own |
 | `duration_ticks` | How long it lasts (ticks) | 1 to 1000000 | `100` | 20 ticks = 1 second |
 | `amplifier` | Level | 0 to 255 | `0` | `0` is level I and `1` is level II |
 
@@ -144,7 +144,9 @@ Each entry in `potion_effects`:
 }
 ```
 
-What you see in game: after a 10 tick delay the volley starts and drops 32 downward arrows every 2 ticks from 80 blocks above the trigger position, spread over roughly 5 blocks around it, and players can pick them up. With potion effects, an entity the arrows hit takes the matching effect.
+What you see in game: after a 10 tick delay the volley starts and drops 32 angled arrows, one every 1 to 3 ticks, landing within a radius of 5 blocks around the trigger position, and players can pick them up. Where the arrows start depends on the space overhead: the mod walks up from one block above the trigger position, at most 20 blocks, and stops under the first block or ceiling it meets, so outdoors they start about 20 blocks up while indoors and in caves they fall from just under the ceiling. Each arrow gets a random launch speed between 0.5 and 2.0 and a direction at most about 25 degrees off vertical, so the volley drifts down at a slant and one arrow deals roughly 3 to 5 damage when it hits. With potion effects, an entity the arrows hit takes the matching effect.
+
+Each group of the same candidate and slot plays its own volley: every volley rolls its own `chance` and draws its own potion effects, and one delayed task runs the volleys back to back with no extra pause, so the total duration grows with the number of groups. For how many groups a stack opens, see [Outcome Candidates and Settlement](en-05-outcomes-and-settlement).
 
 ## Place Block (place_block)
 
@@ -154,23 +156,23 @@ What you see in game: after a 10 tick delay the volley starts and drops 32 downw
 |---|---|---|---|---|
 | `block` | Which block to place | Block id or tag | Omit | Write this or `use_source_block`, and at least one of the two |
 | `use_source_block` | Places the block that matches the source item | `true` / `false` | `false` | A dirt source places dirt; when the source item has no matching block, this run fails |
-| `shape` | Shape of the candidate positions | `square` / `circle` / `cross` | `square` | A square, a circle, or a cross that keeps only the cells along the x axis or the z axis; not case sensitive |
+| `shape` | Shape of the candidate positions | `square` / `circle` / `cross` / `cube` / `sphere` | `square` | A square, a circle, or a cross that keeps only the cells along the x axis or the z axis stays on the trigger level; a cube or a sphere expands above and below the trigger position; not case sensitive. In the editor the Shape row is a button: click it to switch to the next value |
 | `count` | Result budget per group | 1 to 64 | `1` | Positions are tried from the inside out, subject to the environment budget |
-| `radius` | Search radius (blocks) | 1 to the server setting `max_place_block_radius` (default 8) | `6` | The horizontal range at the same height as the trigger position; rules above the server cap are rejected, and the editor takes the same setting as the radius slider window |
-| `limit` | Cap on how many of this block may sit in the box | 1 or more | Omit for no limit | The mod counts the blocks of the same type already inside the radius box and fills up to the cap; in the editor the slider window and starting value both equal the current radius box capacity (2 × radius + 1)³, and a value above that capacity means no limit |
+| `radius` | Search radius (blocks) | 1 to the server setting `max_place_block_radius` (default 8) | `6` | The horizontal range for squares, circles and crosses, and the three-dimensional range a cube or a sphere expands into; rules above the server cap are rejected, and the editor takes the same setting as the radius slider window |
+| `limit` | Cap on how many of this block may sit in the area `shape` covers at this `radius` | 1 or more | Omit for no limit | The mod counts the blocks of the same type already inside that area and fills up to the cap; in the editor the slider window equals the capacity of the current shape at the current radius, and a value above that capacity means no limit |
 
 Notes:
 
 - When you write neither field, the rule is rejected with a message about `block` and `use_source_block`. When you write both, `block` wins.
-- Blocks go only at **the same height as the trigger position**; nothing stacks above or below.
+- Squares, circles and crosses go only at **the same height as the trigger position**; a cube or a sphere expands above and below the trigger position as well.
 - Only replaceable positions, such as grass and water, are used, and the block needs support. A position that does not fit is skipped, and the mod never steps outside `radius` to reach `count`.
 - The **result budget** is the output available from qualifying source items. The **environment budget** is the amount allowed by usable positions inside the radius and by `limit`. When the task ends, source cost follows actual placement and unused source items return: with 10 source items and 2 blocks per source, placing 6 returns 7 sources; placing 7 consumes 4 and returns 6.
 - Each group rounds `placed × source_cost ÷ count` up to whole source items. Multiple block effects in one group share the highest cost used; a dispatched non-block effect, a missed chance or an invalid target uses the full group cost. Catalysts and fluid sources are paid when the group opens.
-- Groups with the same candidate, slot and target block share one position scan while retaining their individual chance results and due times. Counting skips whole chunk sections whose palette lacks the target. Placement remains subject to the shared tick budget.
+- Groups with the same candidate, slot and target block share one position scan while retaining their individual chance results and due times. Counting reads the same candidate positions the group can place into, and is skipped entirely when `limit` already covers all of them. Placement remains subject to the shared tick budget.
 - Blocks that need a direction or support, such as buttons, torches, and ladders, get the orientation vanilla would give them: the mod tries standing on the floor, then hanging from the ceiling, then attaching to each of the four walls, and places the first orientation that can stand; when none can, that position is skipped.
-- `limit` counts a box centered on the trigger position with side length `2 × radius + 1`: `radius` decides how far the mod may place, `limit` only caps how many, and never widens the area. When one candidate produces several groups of blocks in the same conversion, those groups share one count and one remaining allowance, so the box never ends up holding more than `limit` of the block.
-- The `limit` slider maximum follows `radius`: it is at most the number of positions in the current radius box, (2 × radius + 1)³ (2197 when `radius` is 6). Typing a larger value is not rejected, because the box cannot hold more of that block anyway, so the value means no limit; a valid value outside the slider window can still be typed and saved.
-- A new place action writes `limit` as the capacity of the current radius box, so the slider sits at its maximum; when `radius` changes afterwards, `limit` follows to the new capacity. Once you edit `limit` yourself that follow stops and changing the radius no longer overwrites it; switching to another action or rule starts the follow again.
+- `limit` counts the positions `shape` covers at `radius`: `radius` decides how far the mod may place, `limit` only caps how many, and never widens the area. The area counted is the same one placement can use, so a sphere of radius 4 is counted over its own cells rather than over a surrounding box. When one candidate produces several groups of blocks in the same conversion, those groups share one count and one remaining allowance, so the area never ends up holding more than `limit` of the block.
+- The `limit` slider maximum is the capacity of the current shape at the current radius: (2 × radius + 1)² for a square, 4 × radius + 1 for a cross, (2 × radius + 1)³ for a cube, and the number of covered positions for a circle or a sphere (169 for a square and 2197 for a cube at the default radius 6). Typing a larger value is not rejected, because the area cannot hold more of that block anyway, so the value means no limit; a valid value outside the slider window can still be typed and saved.
+- A new place action writes `limit` as the capacity of the default shape `square` at the default radius, so the slider sits at its maximum; when `shape` or `radius` changes afterwards, `limit` follows to the new capacity. Once you edit `limit` yourself that follow stops and changing either field no longer overwrites it; switching to another action or rule starts the follow again.
 - Whether the trigger position itself takes part depends on the fill origin switch of the candidate; see [Outcome Candidates and Settlement](en-05-outcomes-and-settlement).
 
 ```json
@@ -184,6 +186,12 @@ What you see in game: the block that matches the source item this run used appea
 ```
 
 What you see in game: cobblestone fills in from the inside out across a circle of radius 4 around the trigger position, up to 32 blocks. When that volume already holds 64 cobblestone, the mod places nothing at all.
+
+```json
+{ "type": "idtw:place_block", "block": "minecraft:glass", "shape": "sphere", "count": 24, "radius": 2 }
+```
+
+What you see in game: up to 24 glass blocks fill in from the inside out across a sphere of radius 2 centered on the trigger position. The sphere covers only positions less than 3 blocks from the center, so the eight corners of the enclosing cube stay empty.
 
 ## Loot Table (loot_table)
 
