@@ -1,5 +1,7 @@
 # 规则基础字段
 
+> 适用版本：**2.0.0**（Minecraft **1.21.1**）。
+
 这一页说明一条规则顶层可以写哪些字段：每个字段的作用、取值、默认值，以及什么时候需要动它。
 
 ## 字段总览
@@ -46,7 +48,7 @@
 {
   "id": "myrules:chicken_to_rotten_flesh",
   "display_name": "鸡肉腐化 / Chicken to Rotten Flesh",
-  "notes": "和内置示例同样 300 秒，但只在主世界生效。",
+  "notes": "鸡肉掉落物存活 300 秒后转化为腐肉。",
   "source": { "items": ["minecraft:chicken"] },
   "effects": [
     { "type": "idtw:spawn_entity", "variant": "item", "item": "minecraft:rotten_flesh", "count": 1 }
@@ -58,10 +60,10 @@
 
 ## enabled：默认启用
 
-- **作用**：这条规则的**默认启用**，决定新存档里（以及本存档还没单独设置过时）它开不开启。写 `false` 的规则仍会被读取、仍出现在 `/idtw config list` 里，但不参与匹配。
+- **作用**：这条规则的**默认启用**，决定新存档里（以及本存档还没单独设置过时）它开不开启。写 `false` 的规则仍会被读取、仍出现在 `/idtw rule list` 里，但不参与匹配。
 - **取值/范围**：`true` 或 `false`。写成其它类型（比如字符串形式的 `false`）会让该条被拒载。
 - **默认值**：`true`。
-- **由谁覆盖它**：本存档的启停设置优先于它。游戏里用 `/idtw rule <id> enable|disable|default` 按存档开关某条规则，设置保存在存档里，不改 JSON；详见 [来源层与覆盖](zh-06-layers-and-overrides)。
+- **由谁覆盖它**：本存档的启停设置优先于它。游戏里用 `/idtw rule enable|disable|reset <id>` 按存档开关某条规则，设置保存在存档里，不改 JSON；详见 [来源层与覆盖](zh-06-layers-and-overrides)。
 - **什么时候需要动它**：想让这条规则默认就是关的（例如示例规则、只给特定存档用的配置）；只想在自己存档里临时关掉则用上面的命令。
 
 ```json
